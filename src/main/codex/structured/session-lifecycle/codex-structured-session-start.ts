@@ -16,6 +16,7 @@ import type {
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
+import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   CodexBackgroundTaskTracker,
@@ -215,6 +216,7 @@ export async function openCodexStructuredSession(
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    appServerHome: readString(readRecord(init), 'codexHome'),
     launchedCli,
     connection,
     ...sessionState.codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),

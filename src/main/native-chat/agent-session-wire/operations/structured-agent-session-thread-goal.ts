@@ -10,10 +10,11 @@ import type {
 import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
-} from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import {
+  exceedsInlineGoalLimit,
+  type AgentSessionThreadGoalChange,
+  type AgentSessionThreadGoalResult
+} from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
@@ -60,6 +61,13 @@ export function prepareThreadGoalAgent(
 ) {
   if (startsGoalWork(params.change)) {
     assertUpdateAllowsSend(context, params.envelope.sessionId, false)
+  }
+  if (
+    agent !== 'codex' &&
+    params.change.kind === 'set' &&
+    exceedsInlineGoalLimit(params.change.objective)
+  ) {
+    return refused('providerRejected', 'This agent accepts goals up to 4,000 characters.')
   }
   return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
 }

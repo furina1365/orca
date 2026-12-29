@@ -163,6 +163,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** Server-native path for file RPCs, which can differ from the launcher's account path. */
+  appServerHome?: string | null
   /** Auth retirement epoch and status captured when this child launched. */
   auth?: CodexSessionAuthState
   /** CLI binary/version identity captured at launch for upgrade detection. */
