@@ -15,13 +15,14 @@ function slotHoldsControls(
   slot: NativeChatMessageSlot,
   typography: NativeChatRowTypography | undefined
 ): boolean {
-  if (slot.receipt !== undefined || slot.activeTurnIsWorking) {
+  if (slot.receipt !== undefined) {
     return false
   }
   // Outside a turn every worded response holds its own, unless the agent's next step follows.
   return (
     slot.endsResponse ??
-    (slot.continuesTurn !== true &&
+    (!slot.activeTurnIsWorking &&
+      slot.continuesTurn !== true &&
       nativeChatRowContentMetrics(slot.message, typography).textLines > 0)
   )
 }

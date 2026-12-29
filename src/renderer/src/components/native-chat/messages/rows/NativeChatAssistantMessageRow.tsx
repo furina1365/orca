@@ -96,9 +96,8 @@ export function NativeChatAssistantMessageRow({
     !isSystem &&
     !isNarration &&
     !inSheet &&
-    (endsResponse ?? (words.length > 0 && !continuesTurn)) &&
-    (words.length > 0 || hasImages) &&
-    activeTurnIsWorking !== true
+    (endsResponse ?? (activeTurnIsWorking !== true && words.length > 0 && !continuesTurn)) &&
+    (words.length > 0 || hasImages)
 
   return (
     <div

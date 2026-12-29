@@ -1,5 +1,6 @@
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatClosedReplies } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 
 function speaks(row: NativeChatMessage): boolean {
   if (row.role !== 'assistant') {
@@ -9,8 +10,7 @@ function speaks(row: NativeChatMessage): boolean {
   return hasText || hasImages
 }
 
-/** Copy and ⋯ wait for each turn to settle, then sit under its last words only: a reply no later
- *  reply outspeaks before the next turn or, without turn keys, the next user message. */
+/** Copy and ⋯ sit under the last words of each finished reply. */
 export function mobileNativeChatReplyActionIndices(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -19,7 +19,8 @@ export function mobileNativeChatReplyActionIndices(
   givesWay?: (index: number) => boolean
 ): ReadonlySet<number> {
   const indices = new Set<number>()
-  const seenTurns = new Set<string>()
+  const closed = nativeChatClosedReplies(rows, turnKeys)
+  const seenReplies = new Set<string | number>()
   let laterKeylessSpeaker = false
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const turnKey = turnKeys[index]
@@ -35,11 +36,13 @@ export function mobileNativeChatReplyActionIndices(
       }
       continue
     }
-    if (!seenTurns.has(turnKey) && speaks(row) && !givesWay?.(index)) {
-      if (!inLiveWorkingTurn(index)) {
+    const boundary = closed.get(row.id)
+    const reply = boundary ?? turnKey
+    if (!seenReplies.has(reply) && speaks(row) && !givesWay?.(index)) {
+      if (boundary !== undefined || !inLiveWorkingTurn(index)) {
         indices.add(index)
       }
-      seenTurns.add(turnKey)
+      seenReplies.add(reply)
     }
   }
   return indices
@@ -59,7 +62,8 @@ export function mobileNativeChatSettledReplyActions(
   }
   // We add replies from newest to oldest.
   const [newest] = indices
-  if (newest === undefined) {
+  // Only a reply with an explicit end can already have actions in the working turn.
+  if (newest === undefined || inLiveWorkingTurn(newest)) {
     return indices
   }
   // A person's message or a newer reply after it keeps it settled.

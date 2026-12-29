@@ -9,7 +9,10 @@ import { nativeChatAutomationTurnKeys } from '../../../../../../shared/native-ch
 import { nativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import {
+  isNativeChatRowInLiveWorkingTurn,
+  nativeChatClosedReplies
+} from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatTurnBarRows } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import {
   nativeChatTurnFold,
@@ -115,8 +118,7 @@ export type NativeChatMessageSlot = {
   quietTurnFound?: boolean
   /** Its turn did something others see, such as changing an item or posting. */
   inActingTurn?: boolean
-  /** In a turn: whether this row holds its response actions, even when tools or thoughts follow:
-   *  the last drawn response with words, else the last with images. Absent outside a turn. */
+  /** Whether this row holds a finished reply's actions. Absent outside a turn. */
   endsResponse?: boolean
   /** This response is the newest one in the conversation. */
   latestResponse?: boolean
@@ -334,10 +336,10 @@ export function buildNativeChatTranscript(
     input
   )
   placeNativeChatLeavingLines(drawn, leaving)
-  // One action holder per turn: its last drawn response with words, else (when folding hid them)
-  // its last drawn image response. Tools and thoughts never hold them.
-  const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
-  const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
+  // Each reply holds its actions on the last drawn words, falling back to images.
+  const closed = nativeChatClosedReplies(messages, turnKeys)
+  const holders = new Map<string | number, NativeChatMessageSlot>()
+  const lastImage = new Map<string | number, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
   for (const slot of drawn) {
     if (slot.kind !== 'message') {
@@ -356,21 +358,19 @@ export function buildNativeChatTranscript(
     if (!slot.drawsMessage || slot.message.role !== 'assistant' || slot.turnKey === introTurn) {
       continue
     }
+    const reply = closed.get(slot.message.id) ?? slot.turnKey
     if (
       !slot.message.blocks.some(isImageOperation) &&
       nativeChatAgentRowWords(slot.message, t).length > 0
     ) {
-      lastWordsByTurn.set(slot.turnKey, slot)
+      holders.set(reply, slot)
     } else if (nativeChatAgentRowHasImages(slot.message, t)) {
-      lastImageByTurn.set(slot.turnKey, slot)
+      lastImage.set(reply, slot)
     }
   }
-  for (const slot of lastWordsByTurn.values()) {
-    slot.endsResponse = true
-  }
-  for (const [turnKey, slot] of lastImageByTurn) {
-    if (!lastWordsByTurn.has(turnKey)) {
-      slot.endsResponse = true
+  for (const [reply, slot] of lastImage) {
+    if (!holders.has(reply)) {
+      holders.set(reply, slot)
     }
   }
   const latestResponse = drawn.findLast(
@@ -380,11 +380,20 @@ export function buildNativeChatTranscript(
       slot.leaving !== 'row' &&
       !slot.receipt &&
       slot.message.role === 'assistant' &&
-      (slot.endsResponse === true ||
-        (slot.endsResponse === undefined && nativeChatAgentRowWords(slot.message, t).length > 0))
+      (slot.turnKey === undefined
+        ? nativeChatAgentRowWords(slot.message, t).length > 0
+        : holders.get(closed.get(slot.message.id) ?? slot.turnKey) === slot)
   )
   if (latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
     latestResponse.latestResponse = true
+  }
+  for (const slot of holders.values()) {
+    // A closed reply can be copied while its turn is still working and cannot yet fork.
+    const ended = closed.has(slot.message.id)
+    slot.endsResponse = !slot.activeTurnIsWorking || (ended && slot.leaving !== 'row')
+    if (ended) {
+      slot.endsBlock = true
+    }
   }
   // A settled turn the reader has not opened shows only what it keeps (subagent and task rows) above its answer.
   markNativeChatTurnContinuations(
