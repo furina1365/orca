@@ -44,6 +44,7 @@ export default function BrowserAddressBarSuggestionList({
           {suggestions.map((entry) => (
             <CommandItem
               key={entry.url}
+              selection="palette"
               value={entry.url}
               // Keep the address focused so blur cannot dismiss the row before click.
               onMouseDown={(event) => {
